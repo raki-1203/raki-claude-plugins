@@ -53,12 +53,14 @@ def _clip(r, tx, ty):
 def compute(view):
     """{"boxes": {id: [x,y,w,h]}, "frames": {...}, "edges": [[x1,y1,x2,y2] | None], "size": [w,h]}"""
     kids = children(view)
+    cells = [n for n in view.get("nodes", []) if n["id"] not in kids]
+    # 격자가 0 에서 시작하지 않으면 그 앞은 빈 공간으로만 그려진다 — 당겨 붙인다 (실측: row 4 부터 쓴 지도 위에 600px 공백)
+    r0 = min((n.get("row", 0) for n in cells), default=0)
+    c0 = min((n.get("col", 0) for n in cells), default=0)
     boxes = {}
-    for n in view.get("nodes", []):
-        if n["id"] in kids:
-            continue
+    for n in cells:
         span = n.get("span", 1)
-        boxes[n["id"]] = [PAD + FP + n.get("col", 0) * (W + GX), PAD + FT + n.get("row", 0) * (H + GY),
+        boxes[n["id"]] = [PAD + FP + (n.get("col", 0) - c0) * (W + GX), PAD + FT + (n.get("row", 0) - r0) * (H + GY),
                           span * W + (span - 1) * GX, H]
     frames = {}
     for fid, cs in kids.items():
