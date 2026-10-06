@@ -14,8 +14,6 @@ import os
 import re
 import sys
 
-import layout  # 같은 폴더 — 박스 배정 규칙을 검증기와 같이 쓴다
-
 TRACK = os.path.join(".eli5", "track")
 SID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # 세션 id 가 파일 이름에 들어간다 — 경로 문자를 막는다
 
@@ -79,6 +77,7 @@ def touch(stdin_text, now):
             model = json.load(f)["model"]
         with open(model, encoding="utf-8") as f:
             view = next(iter(json.load(f)["views"].values()))
+        import layout  # 표식이 있을 때만 — 표식 없는 편집마다 도는 훅 비용을 늘리지 않는다
         # 파일마다 기록을 따로 둔다 — 한 파일을 읽고-고치고-쓰면 동시에 도는 훅끼리 서로 덮어쓴다(리뷰 실측 60건 중 45건 유실)
         tdir = _stem(model) + ".touched." + sid
         os.makedirs(tdir, exist_ok=True)
