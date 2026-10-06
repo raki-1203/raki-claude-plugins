@@ -454,13 +454,11 @@ def missing_edges(model, root):
         kids = layout.children(v)
         expand = lambda i: [i, *kids.get(i, [])]  # 묶음 끝 화살표는 안쪽 박스 모두의 화살표로 친다
         drawn = {(a, b) for e in v.get("edges", []) for a in expand(e["from"]) for b in expand(e["to"])}
-        leaves = [n for n in v.get("nodes", []) if n["id"] not in kids]
         for ed in data.get("edges", []):
             if ed.get("relation") != "calls":
                 continue
-            sp, tp = ed["source"].split("#")[0], ed["target"].split("#")[0]
-            a = next((n["id"] for n in leaves if under(sp, n.get("paths"))), None)
-            b = next((n["id"] for n in leaves if under(tp, n.get("paths"))), None)
+            a = layout.leaf_for(ed["source"].split("#")[0], v)
+            b = layout.leaf_for(ed["target"].split("#")[0], v)
             if a and b and a != b and (a, b) not in drawn and (vid, a, b) not in seen:
                 seen.add((vid, a, b))
                 out.append({"view": vid, "from": a, "to": b, "example": f"{ed['source']} → {ed['target']}"})

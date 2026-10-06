@@ -133,6 +133,8 @@ cat > "$T/r/graft/.graph/wiring.json" <<'J'
 J
 fresh; out=$(run)
 [ "$(echo "$out" | jq -c '[.missing_edges[]|[.view,.from,.to]]')" = '[["L0","engine","api"]]' ] && pass "그림에 없는 관계 1건 — 잎 박스 단위 (방향 구분)" || fail "누락 탐지" "$(echo "$out" | jq -c .missing_edges)"
+fresh; edit 'm["views"]["L0"]["nodes"][0]["paths"]=["src/"]'; out=$(run)
+[ "$(echo "$out" | jq -c '[.missing_edges[]|[.from,.to]]')" = '[["engine","api"]]' ] && pass "넓은 박스와 겹치면 가장 긴 경로 박스에 배정" || fail "가장 긴 일치" "$out"
 sed -i '' 's/"version":1/"version":2/' "$T/r/graft/.graph/wiring.json"
 fresh; out=$(run)
 echo "$out" | jq -e '(.missing_edges|length)==0 and (.missing_edges_skipped|test("버전"))' >/dev/null && pass "wiring 버전 불일치 → 건너뜀" || fail "버전 불일치" "$out"

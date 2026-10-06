@@ -14,6 +14,8 @@ import os
 import re
 import sys
 
+import layout  # 같은 폴더 — 박스 배정 규칙을 검증기와 같이 쓴다
+
 TRACK = os.path.join(".eli5", "track")
 SID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # 세션 id 가 파일 이름에 들어간다 — 경로 문자를 막는다
 
@@ -41,20 +43,6 @@ def _write(path, data):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
-
-
-def box_for(rel, view):
-    """레포 상대 경로 → 잎 박스 id (paths 가 가장 길게 일치하는 것). 없으면 None."""
-    groups = {n.get("group") for n in view.get("nodes", []) if n.get("group")}
-    best, blen = None, -1
-    for n in view.get("nodes", []):
-        if n["id"] in groups:
-            continue
-        for pre in n.get("paths") or []:
-            pre = pre.rstrip("/")
-            if (rel == pre or rel.startswith(pre + "/")) and len(pre) > blen:
-                best, blen = n["id"], len(pre)
-    return best
 
 
 def _render(model, root, sid, wait=False):
@@ -95,7 +83,7 @@ def touch(stdin_text, now):
         tdir = _stem(model) + ".touched." + sid
         os.makedirs(tdir, exist_ok=True)
         _write(os.path.join(tdir, hashlib.sha1(rel.encode("utf-8")).hexdigest()[:16] + ".json"),
-               {"path": rel, "box": box_for(rel, view), "at": now})
+               {"path": rel, "box": layout.leaf_for(rel, view), "at": now})
         _render(model, root, sid)
     except Exception as e:  # noqa: BLE001 — 훅은 절대 실패하지 않는다
         with open(log, "a", encoding="utf-8") as f:

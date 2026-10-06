@@ -21,6 +21,22 @@ def children(view):
     return kids
 
 
+def leaf_for(path, view):
+    """레포 상대 경로 → 잎 박스 id (paths 가 가장 길게 일치하는 것). 없으면 None.
+
+    추적 훅(어느 박스를 고쳤나)과 검증기(어느 박스가 이 파일을 맡나)가 같은 규칙을 쓴다."""
+    kids = children(view)
+    best, blen = None, -1
+    for n in view.get("nodes", []):
+        if n["id"] in kids:
+            continue
+        for pre in n.get("paths") or []:
+            pre = pre.rstrip("/")
+            if (path == pre or path.startswith(pre + "/")) and len(pre) > blen:
+                best, blen = n["id"], len(pre)
+    return best
+
+
 def _center(r):
     return r[0] + r[2] / 2, r[1] + r[3] / 2
 
