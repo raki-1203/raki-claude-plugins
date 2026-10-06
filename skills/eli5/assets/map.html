@@ -24,6 +24,7 @@ h1{font-size:20px;margin:0 0 4px}
 .legend .kd i,.side .k i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .chips span{display:inline-block;padding:0 8px;border-radius:10px;border:1px solid var(--line);margin-right:4px}
 .chips .warn{color:var(--unknown);border-color:currentColor}
+.ring{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px;background:conic-gradient(var(--accent) var(--p),var(--line) 0)}
 .toggle{cursor:pointer;user-select:none}
 #evlegend{font-size:12px;color:var(--muted);margin:6px 0 0}
 #evlegend i{display:inline-block;width:22px;border-top:2px solid;margin:0 4px 3px 10px;vertical-align:middle}
@@ -142,7 +143,8 @@ details#report h3{font-size:13px;margin:12px 0 4px}
 <h2 class="sec">확인 못 한 것</h2><ul id="unknowns"></ul>
 <details id="report"><summary>검증 리포트</summary>
   <h3>검증에서 강등된 주장</h3><ul id="downs"></ul>
-  <h3>그림에 없는 관계 (graft 가 찾음)</h3><ul id="missing"></ul>
+  <h3>지도에 없는 파일</h3><ul id="uncov"></ul>
+  <h3>일부러 뺀 파일</h3><ul id="excl"></ul>
 </details>
 </main>
 <script>
@@ -172,6 +174,9 @@ const MODEL = /*__ELI5_MODEL__*/null;
   const short = s => String(s).split(" → ").map(p => p.endsWith("/") ? p.replace(/\/+$/, "").replace(/^.*\//, "") + "/" : p.replace(/^.*\//, "")).join(" → ");
   const chip = full => full ? `<button class="chip" type="button" data-copy="${esc(full)}" title="${esc(full)} — 누르면 복사">${esc(short(full))}</button>` : "";
   const codeList = n => [...new Set([...(n.code || []), ...(n.paths || [])])];
+  const covText = c => c && !c.skipped && c.total ? `파일 ${c.covered}/${c.total} · 제외 ${c.excluded}` : "";
+  // graft 가 찾았지만 그림에 없는 관계 — 이 박스(묶음이면 안쪽 박스까지)를 끝으로 가진 것을 상대·방향별로 센다
+  const extraFor = (ids, miss) => Object.values(miss.filter(m => ids.has(m.from) !== ids.has(m.to)).reduce((acc, m) => { const out = ids.has(m.from), o = out ? m.to : m.from, k = (out ? ">" : "<") + o; (acc[k] = acc[k] || {out, other: o, n: 0, ex: m.example}).n++; return acc; }, {}));
   const SCS = MODEL.scenarios || [], SCV = (MODEL.validation || {}).scenarios || {};
   const FORK = new Set((V.edges || []).filter(e => e.kind === "branch").map(e => e.from));
   // 갈림길이 바깥 묶음에서 나가면 안쪽 박스에서도 보인다 — 시나리오가 안쪽 박스를 지날 때 갈라지는 곳을 놓치지 않게
@@ -218,6 +223,8 @@ const MODEL = /*__ELI5_MODEL__*/null;
     const chips = [`<span>근거 graft ${c.graft || 0} · 코드 ${c.code || 0} · 기록 ${c.record || 0} · 미확인 ${c.unknown || 0}</span>`];
     if (val.quick) chips.push('<span class="warn">미검증 (--quick)</span>');
     if (val.graft === "absent") chips.push('<span class="warn">graft 없음 — 실선 판정 불가</span>');
+    const cov = covText(val.coverage);
+    if (cov) chips.push(`<span title="범위 안 소스 파일 중 박스에 들어간 수 — 빠진 파일은 검증 리포트에"><i class="ring" style="--p:${Math.round(100 * (val.coverage.covered + val.coverage.excluded) / val.coverage.total)}%"></i>${cov}</span>`);
     if (meta.commit) chips.push(`<span>commit ${esc(meta.commit.slice(0, 7))}</span>`);
     $("chips").innerHTML = chips.join("");
     $("ev").onchange = () => { state.ev = $("ev").checked; $("evlegend").hidden = !state.ev; draw(); side(); };
@@ -382,12 +389,15 @@ const MODEL = /*__ELI5_MODEL__*/null;
     const code = codeList(n);
     const ifs = (v.ifaces || []).filter(f => mine.has(f.from) || mine.has(f.to));
     const terms = termsIn(n.title, n.say, n.detail);
+    const extra = extraFor(mine, (MODEL.validation || {}).missing_edges || []);
     $("side").innerHTML = `${state.sc || TR ? `<p><button class="link" type="button" data-back>← ${state.sc ? "시나리오로" : "진행 상황으로"}</button></p>` : ""}<div class="k"><i style="background:var(--k-${esc(n.kind)})"></i>${KIND[n.kind] || ""}</div>
       <h2>${rich(n.title)}</h2><p>${rich(n.say || "")}</p>${n.detail ? `<p class="detail">${rich(n.detail)}</p>` : ""}
       ${n.group && NODE[n.group] ? `<p class="detail">속한 묶음: <button class="link" type="button" data-sel="${esc(n.group)}">${esc(NODE[n.group].title)}</button> — 묶음의 연결은 묶음 카드에</p>` : ""}
       ${forkHtml(n.id, null)}
       ${KIDS[n.id] ? `<h3>안쪽 박스</h3>${KIDS[n.id].map(c => `<div class="conn"><button class="link" type="button" data-sel="${esc(c)}">${esc(NODE[c].title)}</button> — ${esc(NODE[c].say || "")}</div>`).join("")}` : ""}
       ${conns ? `<h3>연결</h3>${conns}` : ""}
+      ${extra.length ? `<h3>그 밖의 연결 <span class="detail">— 코드에는 있지만 그림에는 안 그린 것</span></h3>${extra.map(x =>
+        `<div class="conn">${x.out ? "→" : "←"} <button class="link" type="button" data-sel="${esc(x.other)}">${esc(nodeTitle(state.view, x.other))}</button> · ${x.n}건${state.ev ? " " + chip(x.ex) : ""}</div>`).join("")}` : ""}
       ${terms.length ? `<h3>용어</h3>${terms.map(t => `<div><b>${esc(t)}</b> — ${esc(gloss[t])}</div>`).join("")}` : ""}
       ${code.length || ifs.length ? `<details class="code"><summary>코드 자세히</summary>
         ${code.length ? `<h3>들어 있는 코드</h3>${code.map(chip).join("")}` : ""}
@@ -420,10 +430,11 @@ const MODEL = /*__ELI5_MODEL__*/null;
     $("rules").innerHTML = (v.rules || []).map(r =>
       `<li>${rich(r.text)} <span class="tag g-${esc(r.grade)}">${GRADE[r.grade] || esc(r.grade)}</span> ${chip(evText(r.evidence))}</li>`).join("");
     $("unknowns").innerHTML = (MODEL.unknowns || []).map(u => `<li>${esc(u.text)} <span class="detail">— ${esc(u.why || "")}</span></li>`).join("") || "<li>없음</li>";
-    const miss = val.missing_edges || [];
-    $("missing").innerHTML = miss.length
-      ? miss.map(m => `<li>[${esc(views[m.view] ? views[m.view].title : m.view)}] ${esc(views[m.view] ? nodeTitle(m.view, m.from) : m.from)} → ${esc(views[m.view] ? nodeTitle(m.view, m.to) : m.to)} ${chip(m.example)}</li>`).join("")
-      : `<li>${esc(val.missing_edges_skipped || "없음")}</li>`;
+    const cov = val.coverage;
+    $("uncov").innerHTML = !cov ? "<li>검증 전</li>" : cov.skipped ? `<li>${esc(cov.skipped)}</li>`
+      : cov.uncovered.length ? cov.uncovered.map(u => `<li><details><summary>${esc(u.dir)}/ — ${u.count}개</summary>${u.files.map(chip).join("")}</details></li>`).join("")
+      : "<li>없음 — 범위 안 파일이 모두 박스에 들어 있다</li>";
+    $("excl").innerHTML = (meta.excluded || []).map(e => `<li>${chip(e.path)} — ${esc(e.why || "")}</li>`).join("") || "<li>없음</li>";
     const d = val.downgrades || [];
     $("downs").innerHTML = d.length
       ? d.map(x => `<li>${esc(x.id)} — ${GRADE[x.claimed]} → <b>${GRADE[x.result]}</b> <span class="detail">${esc(x.reason)}</span></li>`).join("")

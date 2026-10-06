@@ -45,9 +45,9 @@ PY
 [ "$(jq -r .dirty "$S")" = "false" ] && [ "$(jq -r .version "$S")" = "1" ] && pass "dirty=false, version=1" || fail "사이드카 필드" "$(cat "$S")"
 [ "$(jq -r .meta.commit "$M")" = "$(git -C "$R" rev-parse HEAD)" ] && pass "모델 meta.commit 갱신" || fail "meta.commit"
 grep -q '<title>fixture 앱 — eli5</title>' "$H" && pass "title 치환" || fail "title"
-for id in summary legend chips ev side unknowns downs missing; do
+for id in summary legend chips ev side unknowns downs uncov excl; do
   grep -q "id=\"$id\"" "$H" || { fail "DOM 계약 #$id"; continue; }
-done && pass "DOM 계약 (summary·legend·chips·ev·side·unknowns·downs·missing)"
+done && pass "DOM 계약 (summary·legend·chips·ev·side·unknowns·downs·uncov·excl)"
 grep -q '<details id="report">' "$H" && pass "검증 리포트는 접힌 details" || fail "접힌 리포트"
 grep -q 'window.ELI5 = {MODEL, state, go, select, play}' "$H" && pass "window.ELI5 계약" || fail "window.ELI5"
 ! grep -q 'eli5:select\|panel\|/api/ask' "$H" && pass "패널 흔적 없음" || fail "패널 흔적"
@@ -75,6 +75,16 @@ else
   echo "  ⏭️  node 없음 — 칩 이름 테스트 건너뜀"
 fi
 TPL="$ELI5_FIX/../../../skills/eli5/assets/map.html"
+if command -v node >/dev/null 2>&1; then
+  CT=$(grep -o 'const covText = .*;$' "$TPL")
+  out=$(node -e "$CT; console.log([covText({total: 5, covered: 4, excluded: 1, skipped: ''}), covText({skipped: 'x'}), covText(undefined)].join('|'))")
+  [ "$out" = "파일 4/5 · 제외 1||" ] && pass "머리 커버리지 글 (건너뛰면 없음)" || fail "커버리지 글" "$out"
+  EF=$(grep -o 'const extraFor = .*;$' "$TPL")
+  out=$(node -e "$EF; const r = extraFor(new Set(['core', 'engine', 'init']), [{from: 'engine', to: 'api', example: 'a'}, {from: 'init', to: 'api', example: 'b'}, {from: 'api', to: 'engine', example: 'c'}, {from: 'engine', to: 'init', example: 'd'}]); console.log(JSON.stringify(r))")
+  [ "$out" = '[{"out":true,"other":"api","n":2,"ex":"a"},{"out":false,"other":"api","n":1,"ex":"c"}]' ] && pass "그 밖의 연결 — 상대 박스·방향별로 묶고, 안쪽끼리는 뺀다" || fail "그 밖의 연결 묶기" "$out"
+fi
+grep -q '그 밖의 연결' "$TPL" && grep -q '지도에 없는 파일' "$TPL" && ! grep -q '그림에 없는 관계 (graft' "$TPL" \
+  && pass "그림에 없는 관계는 카드로, 리포트엔 지도에 없는 파일" || fail "그 밖의 연결 이동"
 ! grep -q 'grid-template-columns:minmax(0,1fr) 340px' "$TPL" && grep -q 'aside.side{position:fixed' "$TPL" && grep -q 'classList.toggle("open"' "$TPL" \
   && pass "A: 카드는 박스를 누를 때만 열리는 겹침 카드 — 지도는 전체 폭" || fail "A: 겹침 카드"
 grep -q '<details class="code"><summary>코드 자세히</summary>' "$TPL" && grep -q 'overflow-wrap:anywhere' "$TPL" \
