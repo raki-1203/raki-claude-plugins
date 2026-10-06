@@ -122,7 +122,9 @@ python3 "$SKILL/bin/graft_prep.py" --root "$ROOT" --out-dir "<$OUT 의 $ROOT 상
 |---|---|
 | `meta.scope` | 지도가 다루는 폴더 접두사. 비우면 레포 전체 |
 | `meta.coverage` | `target`(기본) — 미배정은 리포트만. `all` — 미배정이 1개라도 있으면 검증 실패 |
-| `meta.excluded` | `[{path, why}]` — 파일 또는 폴더. `why` 필수 (예: "테스트 — 동작이 아니라 검사", "빌드 산출물") |
+| `meta.excluded` | `[{path, why}]` — 파일 또는 폴더. `why` 필수 (예: "테스트 — 동작이 아니라 검사", "빌드 산출물"). 박스 `paths` 와 겹치는 파일은 박스가 맡는다 |
+
+경로는 모두 레포 상대(`src/api/`, 앞에 `/`·`./` 없이). scope·excluded 항목이 범위 안 파일과 하나도 안 맞으면 오타로 보고 검증이 실패한다 — 0개를 세고 조용히 통과하지 않게.
 
 **등급과 evidence** — 검증기가 이 형식으로만 판정한다:
 

@@ -161,6 +161,13 @@ fresh; edit 'm["meta"].update(coverage="all", excluded=[{"path": "src/__init__.p
 integrity 'm["meta"]["excluded"]=[{"path": "src/__init__.py"}]' "why" "제외에 이유 필수"
 integrity 'm["meta"]["excluded"]="src/"' "excluded" "excluded 는 목록"
 integrity 'm["meta"]["coverage"]="everything"' "coverage" "coverage 허용값"
+integrity 'm["meta"]["scope"]=["/"]' "scope.*하나도" "scope 가 파일과 하나도 안 맞으면 오류 (오타로 0개 세기 방지)"
+integrity 'm["meta"]["scope"]=["./src/"]' "scope.*하나도" "./ 로 시작하는 scope 도 오류로 드러난다"
+integrity 'm["meta"]["excluded"]=[{"path": "lib/", "why": "옛 코드"}]' "excluded.*하나도" "아무것도 안 빼는 제외 항목은 오류 (대상 모드에서도)"
+integrity 'm["meta"]["excluded"]=[{"path": 3, "why": "x"}]' "excluded\[0\]" "제외 path 가 문자열 아님 → 오류 (멈추지 않음)"
+integrity 'm["meta"]["scope"]="src/"' "scope" "scope 는 목록"
+fresh; edit 'm["meta"].update(coverage="all", excluded=[{"path": "src/__init__.py", "why": "빈 파일"}, {"path": "src/api/", "why": "겹침 확인"}])'; out=$(run); rc=$?
+[ $rc -eq 0 ] && echo "$out" | jq -e '.coverage | .covered==4 and .excluded==1' >/dev/null && pass "박스와 제외가 겹치면 박스가 맡는다 (제외 항목은 오류 아님)" || fail "박스 우선" "rc=$rc $out"
 rm "$T/r/graft/.graph/wiring.json"
 fresh; out=$(run); echo "$out" | jq -e '.coverage.skipped|test("wiring")' >/dev/null && pass "wiring 없으면 건너뜀 (대상 모드)" || fail "커버리지 건너뜀" "$out"
 integrity 'm["meta"]["coverage"]="all"' "파일 목록" "레포 전체 모드인데 파일 목록이 없으면 오류"

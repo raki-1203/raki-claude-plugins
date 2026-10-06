@@ -476,36 +476,13 @@ def missing_edges(model, root):
 COVERAGE_MODES = ("target", "all")
 
 
-def coverage_report(model, root):
-    """범위 안 소스 파일이 박스에 다 배정됐는지 센다 — 지도가 일부만 조용히 그리는 일을 드러낸다."""
-    data, why = load_wiring(root)
-    if data is None:
-        return {"total": 0, "covered": 0, "excluded": 0, "uncovered": [], "skipped": why + " — 커버리지 건너뜀"}
-    meta = model.get("meta", {})
-    scope = meta.get("scope") or []
-    excluded = [e["path"] for e in meta.get("excluded") or [] if isinstance(e, dict) and e.get("path")]
-    view = next(iter(model["views"].values()))
-    covered = skipped = 0
-    by_dir = {}
-    for n in data.get("nodes", []):
-        path = n.get("path")
-        if n.get("kind") != "file" or not path or (scope and not under(path, scope)):
-            continue
-        if layout.leaf_for(path, view):
-            covered += 1
-        elif under(path, excluded):
-            skipped += 1
-        else:
-            by_dir.setdefault(os.path.dirname(path) or ".", []).append(path)
-    uncovered = [{"dir": d, "count": len(fs), "files": sorted(fs)}
-                 for d, fs in sorted(by_dir.items(), key=lambda kv: (-len(kv[1]), kv[0]))]
-    return {"total": covered + skipped + sum(len(fs) for fs in by_dir.values()),
-            "covered": covered, "excluded": skipped, "uncovered": uncovered, "skipped": ""}
-
-
-def coverage_errors(model, cov):
+def coverage_shape_errors(model):
+    """커버리지 설정의 형식 — 파일을 세기 전에 본다 (형식이 틀리면 세다가 멈춘다)."""
     meta = model.get("meta", {})
     errs = []
+    scope = meta.get("scope", [])
+    if not isinstance(scope, list) or not all(isinstance(p, str) and p.strip() for p in scope):
+        errs.append("meta.scope 는 폴더 접두사 문자열 목록이어야 한다 (레포 전체면 빈 목록)")
     mode = meta.get("coverage", "target")
     if mode not in COVERAGE_MODES:
         errs.append(f"meta.coverage 는 {' · '.join(COVERAGE_MODES)} 중 하나 (지금: {mode})")
@@ -514,9 +491,46 @@ def coverage_errors(model, cov):
         errs.append("meta.excluded 는 [{path, why}] 목록이어야 한다")
     else:
         for i, e in enumerate(ex):
-            if not isinstance(e, dict) or not str(e.get("path") or "").strip() or not str(e.get("why") or "").strip():
-                errs.append(f"meta.excluded[{i}]: path 와 why(왜 지도에서 빼는지) 가 다 있어야 한다")
-    if mode == "all":
+            if not isinstance(e, dict) or not isinstance(e.get("path"), str) or not e["path"].strip() \
+                    or not isinstance(e.get("why"), str) or not e["why"].strip():
+                errs.append(f"meta.excluded[{i}]: path 와 why(왜 지도에서 빼는지) 가 다 문자열로 있어야 한다")
+    return errs
+
+
+def coverage_report(model, root):
+    """범위 안 소스 파일이 박스에 다 배정됐는지 센다 — 지도가 일부만 조용히 그리는 일을 드러낸다."""
+    data, why = load_wiring(root)
+    if data is None:
+        return {"total": 0, "covered": 0, "excluded": 0, "uncovered": [], "unmatched": [], "skipped": why + " — 커버리지 건너뜀"}
+    meta = model.get("meta", {})
+    scope = meta.get("scope") or []
+    excluded = [e["path"] for e in meta.get("excluded") or []]
+    view = next(iter(model["views"].values()))
+    files = [n["path"] for n in data.get("nodes", []) if n.get("kind") == "file" and n.get("path")]
+    # 오타("/", "./src/") 로 0개를 세고 조용히 통과하지 않게 — 아무 파일과도 안 맞는 항목을 따로 센다
+    # 파일 목록이 비면(파일 노드 없는 그래프) 맞춰 볼 대상이 없다
+    unmatched = [f"scope: {p}" for p in scope if files and not any(under(f, [p]) for f in files)]
+    files = [f for f in files if not scope or under(f, scope)]
+    unmatched += [f"excluded: {p}" for p in excluded if files and not any(under(f, [p]) for f in files)]
+    covered = skipped = 0
+    by_dir = {}
+    for path in files:
+        if layout.leaf_for(path, view):
+            covered += 1  # 박스가 맡으면 제외 목록과 겹쳐도 박스가 이긴다
+        elif under(path, excluded):
+            skipped += 1
+        else:
+            by_dir.setdefault(os.path.dirname(path) or ".", []).append(path)
+    uncovered = [{"dir": d, "count": len(fs), "files": sorted(fs)}
+                 for d, fs in sorted(by_dir.items(), key=lambda kv: (-len(kv[1]), kv[0]))]
+    return {"total": len(files), "covered": covered, "excluded": skipped, "uncovered": uncovered,
+            "unmatched": unmatched, "skipped": ""}
+
+
+def coverage_errors(model, cov):
+    errs = [f"meta.{u.split(':')[0]} 의 '{u.split(': ', 1)[1]}' 가 범위 안 파일과 하나도 안 맞는다 — 레포 상대 경로로 쓴다 (앞에 / · ./ 없이)"
+            for u in cov["unmatched"]]
+    if model.get("meta", {}).get("coverage") == "all":
         if cov["skipped"]:
             errs.append(f"레포 전체 모드인데 파일 목록을 못 읽었다 ({cov['skipped']}) — graft build 를 먼저 돌린다")
         for u in cov["uncovered"]:
@@ -533,7 +547,8 @@ def main():
     a = ap.parse_args()
     mp, root = Path(a.model), Path(a.root).resolve()
     model = json.loads(mp.read_text(encoding="utf-8"))
-    errs = integrity_errors(model) + v3_errors(model) + branch_errors(model) + frame_edge_errors(model)
+    errs = (integrity_errors(model) + v3_errors(model) + branch_errors(model) + frame_edge_errors(model)
+            + coverage_shape_errors(model))
     cov = coverage_report(model, root) if not errs else None
     if cov:
         errs = coverage_errors(model, cov)
