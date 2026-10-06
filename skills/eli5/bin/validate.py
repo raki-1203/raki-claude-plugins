@@ -438,17 +438,25 @@ def judge(item, ctx):
     return {"claimed": grade, "result": "unknown", "reason": why}
 
 
-def missing_edges(model, root):
+def load_wiring(root):
+    """graft 그래프 → (data, "") 또는 (None, 건너뛴 이유)."""
     wiring = root / "graft" / ".graph" / "wiring.json"
     if not wiring.is_file():
-        return [], "wiring.json 없음 — 누락 탐지 건너뜀"
+        return None, "wiring.json 없음"
     try:
         data = json.loads(wiring.read_text(encoding="utf-8"))
     except ValueError:
-        return [], "wiring.json 파싱 실패 — 누락 탐지 건너뜀"
+        return None, "wiring.json 파싱 실패"
     ver = (data.get("meta") or {}).get("version")
     if ver != 1:
-        return [], f"wiring.json 버전 {ver} 미지원 — 누락 탐지 건너뜀"
+        return None, f"wiring.json 버전 {ver} 미지원"
+    return data, ""
+
+
+def missing_edges(model, root):
+    data, why = load_wiring(root)
+    if data is None:
+        return [], why + " — 누락 탐지 건너뜀"
     out, seen = [], set()
     for vid, v in model["views"].items():
         kids = layout.children(v)
@@ -465,6 +473,57 @@ def missing_edges(model, root):
     return out, ""
 
 
+COVERAGE_MODES = ("target", "all")
+
+
+def coverage_report(model, root):
+    """범위 안 소스 파일이 박스에 다 배정됐는지 센다 — 지도가 일부만 조용히 그리는 일을 드러낸다."""
+    data, why = load_wiring(root)
+    if data is None:
+        return {"total": 0, "covered": 0, "excluded": 0, "uncovered": [], "skipped": why + " — 커버리지 건너뜀"}
+    meta = model.get("meta", {})
+    scope = meta.get("scope") or []
+    excluded = [e["path"] for e in meta.get("excluded") or [] if isinstance(e, dict) and e.get("path")]
+    view = next(iter(model["views"].values()))
+    covered = skipped = 0
+    by_dir = {}
+    for n in data.get("nodes", []):
+        path = n.get("path")
+        if n.get("kind") != "file" or not path or (scope and not under(path, scope)):
+            continue
+        if layout.leaf_for(path, view):
+            covered += 1
+        elif under(path, excluded):
+            skipped += 1
+        else:
+            by_dir.setdefault(os.path.dirname(path) or ".", []).append(path)
+    uncovered = [{"dir": d, "count": len(fs), "files": sorted(fs)}
+                 for d, fs in sorted(by_dir.items(), key=lambda kv: (-len(kv[1]), kv[0]))]
+    return {"total": covered + skipped + sum(len(fs) for fs in by_dir.values()),
+            "covered": covered, "excluded": skipped, "uncovered": uncovered, "skipped": ""}
+
+
+def coverage_errors(model, cov):
+    meta = model.get("meta", {})
+    errs = []
+    mode = meta.get("coverage", "target")
+    if mode not in COVERAGE_MODES:
+        errs.append(f"meta.coverage 는 {' · '.join(COVERAGE_MODES)} 중 하나 (지금: {mode})")
+    ex = meta.get("excluded", [])
+    if not isinstance(ex, list):
+        errs.append("meta.excluded 는 [{path, why}] 목록이어야 한다")
+    else:
+        for i, e in enumerate(ex):
+            if not isinstance(e, dict) or not str(e.get("path") or "").strip() or not str(e.get("why") or "").strip():
+                errs.append(f"meta.excluded[{i}]: path 와 why(왜 지도에서 빼는지) 가 다 있어야 한다")
+    if mode == "all":
+        if cov["skipped"]:
+            errs.append(f"레포 전체 모드인데 파일 목록을 못 읽었다 ({cov['skipped']}) — graft build 를 먼저 돌린다")
+        for u in cov["uncovered"]:
+            errs.append(f"{u['dir']}/ 미배정 {u['count']}개 — 박스 paths 에 넣거나 meta.excluded 에 이유와 함께 (예: {u['files'][0]})")
+    return errs
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
@@ -475,6 +534,9 @@ def main():
     mp, root = Path(a.model), Path(a.root).resolve()
     model = json.loads(mp.read_text(encoding="utf-8"))
     errs = integrity_errors(model) + v3_errors(model) + branch_errors(model) + frame_edge_errors(model)
+    cov = coverage_report(model, root) if not errs else None
+    if cov:
+        errs = coverage_errors(model, cov)
     if not errs:  # 시나리오는 지도가 맞을 때만 판정한다
         errs = scenario_errors(model)
     if errs:
@@ -513,7 +575,7 @@ def main():
     missing, skipped = missing_edges(model, root)
     report = {"counts": counts, "downgrades": downgrades, "integrity_errors": [],
               "missing_edges": missing, "missing_edges_skipped": skipped,
-              "graft": a.graft_status, "quick": a.quick, "scenarios": scenario_report(model, root, a.quick), "branches": branch_report(model, root, a.quick)}
+              "graft": a.graft_status, "quick": a.quick, "scenarios": scenario_report(model, root, a.quick), "branches": branch_report(model, root, a.quick), "coverage": cov}
     model["validation"] = report
     mp.write_text(json.dumps(model, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))

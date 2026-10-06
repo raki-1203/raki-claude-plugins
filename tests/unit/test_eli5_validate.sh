@@ -139,6 +139,32 @@ sed -i '' 's/"version":1/"version":2/' "$T/r/graft/.graph/wiring.json"
 fresh; out=$(run)
 echo "$out" | jq -e '(.missing_edges|length)==0 and (.missing_edges_skipped|test("버전"))' >/dev/null && pass "wiring 버전 불일치 → 건너뜀" || fail "버전 불일치" "$out"
 
+echo "🔧 커버리지"
+cat > "$T/r/graft/.graph/wiring.json" <<'J'
+{"meta":{"version":1},"nodes":[
+ {"id":"src/__init__.py","kind":"file","path":"src/__init__.py"},
+ {"id":"src/api/__init__.py","kind":"file","path":"src/api/__init__.py"},
+ {"id":"src/api/server.py","kind":"file","path":"src/api/server.py"},
+ {"id":"src/api/server.py#handle","kind":"function","path":"src/api/server.py"},
+ {"id":"src/core/__init__.py","kind":"file","path":"src/core/__init__.py"},
+ {"id":"src/core/engine.py","kind":"file","path":"src/core/engine.py"},
+ {"id":"docs/adr-1.md","kind":"file","path":"docs/adr-1.md"}],"edges":[]}
+J
+fresh; out=$(run); rc=$?
+[ $rc -eq 0 ] && echo "$out" | jq -e '.coverage | .total==5 and .covered==4 and .excluded==0 and .skipped==""' >/dev/null && pass "범위 안 파일만 센다 (함수·범위 밖 제외)" || fail "커버리지 집계" "rc=$rc $(echo "$out" | jq -c .coverage)"
+[ "$(echo "$out" | jq -c '.coverage.uncovered')" = '[{"dir":"src","count":1,"files":["src/__init__.py"]}]' ] && pass "미배정은 폴더별로" || fail "폴더별 미배정" "$(echo "$out" | jq -c .coverage)"
+[ "$(grade '.validation.coverage.total')" = "5" ] && pass "model.validation.coverage 기록" || fail "coverage 기록"
+fresh; edit 'm["meta"]["scope"]=[]'; out=$(run); echo "$out" | jq -e '.coverage.total==6' >/dev/null && pass "scope 가 비면 레포 전체" || fail "scope 비면 전체" "$(echo "$out" | jq -c .coverage)"
+integrity 'm["meta"]["coverage"]="all"' "src/ 미배정 1개" "레포 전체 모드면 미배정은 오류 (폴더 단위)"
+fresh; edit 'm["meta"].update(coverage="all", excluded=[{"path": "src/__init__.py", "why": "내용 없는 패키지 표시 파일"}])'; out=$(run); rc=$?
+[ $rc -eq 0 ] && echo "$out" | jq -e '.coverage | .excluded==1 and .covered==4 and (.uncovered|length)==0' >/dev/null && pass "이유와 함께 제외하면 통과" || fail "제외 통과" "rc=$rc $out"
+integrity 'm["meta"]["excluded"]=[{"path": "src/__init__.py"}]' "why" "제외에 이유 필수"
+integrity 'm["meta"]["excluded"]="src/"' "excluded" "excluded 는 목록"
+integrity 'm["meta"]["coverage"]="everything"' "coverage" "coverage 허용값"
+rm "$T/r/graft/.graph/wiring.json"
+fresh; out=$(run); echo "$out" | jq -e '.coverage.skipped|test("wiring")' >/dev/null && pass "wiring 없으면 건너뜀 (대상 모드)" || fail "커버리지 건너뜀" "$out"
+integrity 'm["meta"]["coverage"]="all"' "파일 목록" "레포 전체 모드인데 파일 목록이 없으면 오류"
+
 echo "🔧 실제 graft (설치돼 있을 때만)"
 REAL=$(PATH=/opt/homebrew/bin:/usr/local/bin:$PATH command -v graft || true)
 if [ -n "$REAL" ]; then
