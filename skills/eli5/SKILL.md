@@ -1,6 +1,6 @@
 ---
 name: eli5
-description: "코드베이스·시스템 구조를 코드를 읽지 않는 사람도 한눈에 이해하는 한 장 HTML 지도(안쪽이 있는 박스는 묶음으로 펼침)로 만든다. 박스는 쉬운 이름 한 줄, 코드 이름·근거는 박스를 누르면 펼쳐지는 카드에. 화살표마다 graft 호출 그래프·소스 인용·기록으로 근거를 기계 판정하고(토글로 표시), 박스·화살표 글에 코드 이름이 섞이거나 풀이 없는 용어가 있으면 검증기가 거부한다. '그림으로 설명해줘', '구조 좀 그려줘', '이 코드 어떻게 도는지 보여줘', '아키텍처 지도', 대표 흐름(시나리오)을 번호로 따라가는 화면이 먼저 열린다. '/rakis:eli5 <대상>' 일 때 사용. 낯선 모듈 파악·설계 검토·장애 경로 추적·구현 전 정렬 확인."
+description: "코드베이스·시스템 구조를 코드를 읽지 않는 사람도 한눈에 이해하는 한 장 HTML 지도(안쪽이 있는 박스는 묶음으로 펼침)로 만든다. 박스는 쉬운 이름 한 줄, 코드 이름·근거는 박스를 누르면 펼쳐지는 카드에. 화살표마다 graft 호출 그래프·소스 인용·기록으로 근거를 기계 판정하고(토글로 표시), 박스·화살표 글에 코드 이름이 섞이거나 풀이 없는 용어가 있으면 검증기가 거부한다. '그림으로 설명해줘', '구조 좀 그려줘', '이 코드 어떻게 도는지 보여줘', '아키텍처 지도', 대표 흐름(시나리오)을 번호로 따라가는 화면이 먼저 열린다. '/rakis:eli5 <대상>' 일 때 사용 — 대상 없이(--all) 부르면 레포 전체를 빠짐없이(파일 커버리지 검증) 그린다. 낯선 모듈 파악·설계 검토·장애 경로 추적·구현 전 정렬 확인."
 version: 3.0.0
 license: MIT
 ---
@@ -21,6 +21,7 @@ license: MIT
 
 ```
 /rakis:eli5 <설명할 대상> [--out <dir>] [--quick] [--no-open]
+/rakis:eli5 [--all] [--out <dir>] ...  대상 없이(또는 --all) — 레포 전체 지도
 /rakis:eli5 open [<model.json>]      기존 지도를 다시 연다
 /rakis:eli5 track [<model.json>]     이 세션의 작업 진행을 지도에 띄운다 (끝낼 때 track off)
 ```
@@ -28,6 +29,7 @@ license: MIT
 - `--out` — 출력 폴더. 기본 `<레포>/.eli5/` (`.git/info/exclude` 로 숨긴다)
 - `--quick` — 인용 줄 대조(quote)와 Phase 5 렌더링 확인을 생략한다. 지도에 "미검증" 배지가 붙고, **구현·리뷰의 근거로 쓰지 않는다.** 무결성·쉬운 말 검사와 graft 판정은 생략하지 않는다
 - `--no-open` — 지도만 만들고 열지 않는다
+- `--all` 또는 대상 없음 — 레포 전체를 빠짐없이 그린다. 아래 "레포 전체 지도" 를 따른다
 
 ## 경로 약속
 
@@ -78,7 +80,8 @@ python3 "$SKILL/bin/graft_prep.py" --root "$ROOT" --out-dir "<$OUT 의 $ROOT 상
   "meta": {"version": 3, "target": "<대상>",
            "summary": "<이 시스템이 무엇을 하는지 1~2문장, 쉬운 말>",
            "glossary": {"PostgreSQL": "<한 문장 풀이>"},
-           "scope": ["src/"], "graft_version": "<Phase 0 version>"},
+           "scope": ["src/"], "graft_version": "<Phase 0 version>",
+           "coverage": "target", "excluded": [{"path": "src/legacy/", "why": "<왜 지도에서 빼는지>"}]},
   "views": {
     "L0": {
       "title": "<지도 이름>", "hint": "<지도를 한 문장으로>", "parent": null,
@@ -112,6 +115,14 @@ python3 "$SKILL/bin/graft_prep.py" --root "$ROOT" --out-dir "<$OUT 의 $ROOT 상
 | `meta.glossary` | 글에 나오는 제품·기술 용어(`PostgreSQL`, `LangGraph`, `API`, `SSE`)마다 한 문장 풀이. 화면에서 점선 밑줄 + 풀이 |
 
 검사에 걸리는 것: `snake_case`, `camelCase`, 경로(`src/api`, `/run`), 파일 이름(`turn.py`), 함수 호출(`handle(`), 속성 접근(`graph.astream`), 심볼(`#Parser`), glossary 에 없는 대문자 약어·대소문자 섞인 이름. `detail`·`code[]`·`rules`·`ifaces` 는 검사하지 않는다 — 카드에서 펼쳐 보는 2단계 정보다.
+
+**빠짐없이** — `meta.scope` 안의 소스 파일(graft 파일 목록 기준)은 잎 박스 `paths` 에 들어가거나(가장 길게 일치하는 박스가 맡는다) `meta.excluded` 에 이유와 함께 빠져야 한다.
+
+| 칸 | 규칙 |
+|---|---|
+| `meta.scope` | 지도가 다루는 폴더 접두사. 비우면 레포 전체 |
+| `meta.coverage` | `target`(기본) — 미배정은 리포트만. `all` — 미배정이 1개라도 있으면 검증 실패 |
+| `meta.excluded` | `[{path, why}]` — 파일 또는 폴더. `why` 필수 (예: "테스트 — 동작이 아니라 검사", "빌드 산출물") |
 
 **등급과 evidence** — 검증기가 이 형식으로만 판정한다:
 
@@ -166,7 +177,8 @@ python3 "$SKILL/bin/validate.py" "$MODEL" --root "$ROOT" --graft-status <Phase 0
   - 관통·테두리 오류는 박스 칸(row·col)을 옮긴다. 화살표를 지워서 피하지 않는다 — 지운 관계는 "그림에 없는 관계" 로 다시 나온다
 - **exit 0** — 리포트를 읽는다
   - `downgrades`: **받아들인다.** 강등을 피하려고 근거를 바꾸지 않는다. 예외는 하나 — 사유가 "paths 밖" 이고 박스 `paths[]` 를 실제로 잘못 잡은 경우에만 paths 를 고쳐 재검증한다
-  - `missing_edges`: graft 가 찾았는데 그림에 없는 관계. 의미 있는 관계면 graft 등급 edge 로 추가하고 재검증한다. 의도적으로 뺐다면 그대로 둔다 (접힌 검증 리포트에 남는다)
+  - `missing_edges`: graft 가 찾았는데 그림에 없는 관계. 의미 있는 관계면 graft 등급 edge 로 추가하고 재검증한다. 의도적으로 뺐다면 그대로 둔다 (해당 박스 카드의 "그 밖의 연결" 에 남는다)
+  - `coverage`: 범위 안 파일 `total` 중 박스에 든 `covered`, 뺀 `excluded`, 폴더별 `uncovered`. 대상 모드에선 대상 밖 폴더가 미배정인 게 정상이다 — 대상 안 폴더가 미배정이면 박스 `paths` 를 고친다. `skipped` 가 있으면 graft 파일 목록이 없어 세지 못한 것이다
 
 ## Phase 3.5: 문체 재검토
 
@@ -202,7 +214,8 @@ python3 "$SKILL/bin/open.py" open "$OUT/<slug>.html"
 ```
 ✓ <slug>.html   (<opened 결과>)
   근거: graft a · 코드 b · 기록 c · 미확인 d   (검증 강등 n건)
-  그림에 없는 관계: m건
+  그림에 없는 관계: m건 (박스 카드의 "그 밖의 연결")
+  파일: covered/total · 제외 excluded   (미배정 폴더 상위 3개)
   시나리오: <개수>개 — <제목들>
   확인 못 한 것:
     - <unknowns 항목>
@@ -211,6 +224,17 @@ python3 "$SKILL/bin/open.py" open "$OUT/<slug>.html"
 마지막 줄로 안내한다:
 
 > 이 지도는 코드를 대신하지 않는다. 어디부터 어떤 관점으로 읽을지 정해주는 첫 지도다. 궁금한 건 이 세션에서 바로 물어보세요.
+
+## 레포 전체 지도
+
+`--all` 이거나 대상이 없을 때. 한 흐름이 아니라 **레포가 무엇으로 이루어졌는지**를 빠짐없이 그린다. Phase 0~7 은 같고 다음이 다르다.
+
+1. Phase 1 은 `graft map` 의 디렉터리 클러스터에서 시작한다. 클러스터 하나가 박스 하나 후보, 안쪽 클러스터가 여럿이면 묶음 후보다. 박스는 15~25개가 읽히는 한계다 — 넘으면 비슷한 일을 하는 클러스터를 합친다
+2. `meta.scope` 는 비우고(레포 전체) `meta.coverage: "all"` 로 둔다
+3. 동작이 아닌 파일 — 테스트·설정·마이그레이션·스크립트·빌드 산출물·문서 — 은 `meta.excluded` 에 **폴더 단위로** 이유와 함께 뺀다. 동작 코드를 excluded 로 숨기지 않는다 — 넣을 박스가 없으면 박스를 만든다
+4. 화살표는 박스 사이 주요 관계만 — graft `missing_edges` 가 많은 박스 쌍부터 그린다. 나머지는 카드의 "그 밖의 연결" 에 남는다
+5. 시나리오는 사용자·외부가 시스템에 들어오는 주요 입구마다 하나 (최대 4개)
+6. 검증이 `미배정 N개` 로 실패하면 그 폴더를 박스 `paths` 에 넣거나 excluded 에 이유와 함께 넣는다. 3 회 연속 실패 규칙은 같다
 
 ## open
 
