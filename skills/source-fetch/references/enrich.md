@@ -83,7 +83,9 @@ NB_ID=$(notebooklm create "{slug}" --json | jq -r '.notebook.id')
 #    업로드한 source id를 모아둔다 — step 2.5에서 처리 완료를 기다려야 한다
 SRC_IDS=()
 add_source() {  # 인자: source add 에 넘길 대상 (파일 경로 또는 URL)
-  SRC_IDS+=("$(notebooklm source add "$1" -n "$NB_ID" --json | jq -r '.source.id')")
+  local sid; sid=$(notebooklm source add "$1" -n "$NB_ID" --json | jq -r '.source.id // empty')
+  [ -n "$sid" ] || { echo "source add 실패: $1"; return 1; }  # 실패 시 JSON 은 {"error":true,...} — null 을 id 로 넘기지 말 것
+  SRC_IDS+=("$sid")
 }
 
 case "$TYPE" in
@@ -91,7 +93,9 @@ case "$TYPE" in
     SRC="raw/repos/{slug}/repomix.txt"
     SIZE=$(stat -f%z "$SRC" 2>/dev/null || stat -c%s "$SRC")
     if [ "$SIZE" -gt 1900000 ]; then
-      PREFIX="/tmp/{slug}-part-"
+      # macOS /tmp·/var 는 심볼릭 링크 → notebooklm source add 가 "Path is a symlink" 로 거부한다.
+      # 실제 경로(pwd -P)로 풀어서 쓴다 (2026-10-21 실측: 분할 업로드 4건 전부 실패)
+      PREFIX="$(cd "$(mktemp -d)" && pwd -P)/{slug}-part-"
       split -b 1800k -a 2 -d "$SRC" "$PREFIX"
       for p in "$PREFIX"*; do
         # 확장자 없으면 NotebookLM이 "Unknown" 타입으로 인식 → .txt 부여
