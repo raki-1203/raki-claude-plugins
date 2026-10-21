@@ -35,15 +35,39 @@ WebFetch(url="{url}", prompt="Extract main content as plain text. Preserve headi
 {본문}
 ```
 
-## 첨부 이미지 확인 (SNS·랜딩페이지 필수)
+## 브라우저 도구: aside 우선
 
-WebFetch는 텍스트만 추출한다 — 수익 인증 스크린샷, 헤드라인 배너, 계정 캡처 등 **이미지에만 있는 정보**(수치, 증거, 주장과의 모순)를 놓친다. SNS 게시물(Threads/X/Facebook/Instagram)이나 마케팅 랜딩페이지를 수집할 때는:
+SNS·랜딩페이지를 실제로 열어야 할 때는 **aside(`mcp__aside__repl`)** 를 쓴다. 사용자 로그인 세션이 붙은 브라우저라 Threads·LinkedIn·X 로그인 벽이 없다. aside가 없으면(도구 목록에 `mcp__aside__*` 없음) Chrome 자동화(`mcp__claude-in-chrome__*`)로 폴백한다.
 
-1. WebFetch 결과에서 이미지 존재 신호를 확인한다 — alt 텍스트, 캐러셀 인디케이터("1/2" 등), 명백히 비어 보이는 짧은 본문(리드폼뿐인 페이지는 실제로 이미지에 오퍼 내용이 있을 가능성이 높음).
-2. 이미지가 있으면 Chrome 브라우저 자동화(`mcp__claude-in-chrome__*`)로 실제 페이지를 열어 스크린샷을 찍는다.
-3. 스크린샷을 `raw/{type}/{slug}/images/`에 실제 파일로 저장하고, `source.md`에 이미지 경로(`![설명](images/...)`)와 이미지 안 텍스트·수치를 옮겨 적는다.
-4. **`N/M` 배지를 캐러셀로 단정하지 않는다.** 아래 "Threads self-thread" 섹션을 먼저 확인할 것. 캐러셀이 맞고 2번째 이후에 자동화로 접근이 안 되면 "미확보"라고 `source.md` 주석에 솔직히 기록하고 넘어가되, 최소 1번째 이미지는 반드시 확인한다.
-5. 텍스트만으로 "콘텐츠 없음"이라 판단하지 않는다 — 이미지 확인 전까지는 판단을 보류한다.
+aside에서 쓰는 기본 동작 (`repl` 호출 간 변수가 유지되므로 호출마다 변수명을 바꿀 것):
+
+```js
+const t1 = await openTab('{permalink}');            // 직접 열린다 — Chrome 때의 피드 리다이렉트 없음
+await sleep(2500);
+const text1 = await page.evaluate(() => document.body.innerText);   // 본문 + 답글 영역 전문
+const imgs1 = await page.evaluate(() => [...document.images]
+  .filter(i => i.naturalWidth >= 300).map(i => [i.naturalWidth, i.naturalHeight, i.src]));
+const r1 = await fetch(imgs1[0][2]);                // 사용자 쿠키로 CDN 원본 다운로드 (200 확인됨)
+await fs.writeFile(path.join(pwd, '01.jpg'), Buffer.from(await r1.arrayBuffer()));
+// → pwd(aside 세션 폴더)에 저장 후 Bash로 raw/{type}/{slug}/images/ 에 cp
+display(await page.screenshot());                   // 눈으로 확인할 때
+```
+
+> 2026-10-21 실측(`@_jea_hwan/post/DewSBLcEwjm`): aside는 permalink 직접 접근·`img.src` 읽기·CDN `fetch` 가 전부 됐다. Chrome 자동화에서 막히던 세 가지(피드 리다이렉트, `[BLOCKED: Cookie/query string data]`, `read_network_requests` 우회)가 필요 없다.
+
+## SNS 게시물은 항상 브라우저로 한 번 연다
+
+WebFetch·og 메타는 **첫 게시물 본문만** 준다. 이미지에만 있는 정보(수익 인증, 배너, 캡처)도, self-thread의 2~N번도, 작성자가 답글에 단 링크도 빠진다. 그래서 SNS 게시물(Threads/X/Facebook/Instagram/LinkedIn)과 마케팅 랜딩페이지는 **이미지 신호가 없어도** aside로 열어 `innerText` 전문을 확인한다.
+
+> 2026-10-21 실측: og 메타로만 수집한 Threads 게시물이 실제로는 `1/2` self-thread였고, **도구 주소(`…netlify.app`)는 2/2에만 있었다.** 본문만 보고 "외부 링크 없음"으로 기록해 Phase 2.5 링크 수집이 통째로 빠졌다.
+
+절차:
+
+1. aside로 permalink를 열고 `innerText`를 읽는다. `N/M` 배지·답글 영역의 **작성자 본인 글**을 확인한다.
+2. 이미지가 있으면 `img.src`를 `fetch`로 받아 `raw/{type}/{slug}/images/`에 저장하고, `source.md`에 경로(`![설명](images/...)`)와 이미지 안 텍스트·수치를 옮겨 적는다. og 이미지가 본문 텍스트를 그대로 렌더한 자동 카드면 첨부 이미지가 아니다.
+3. **`N/M` 배지를 캐러셀로 단정하지 않는다.** 아래 "Threads self-thread" 섹션을 먼저 확인할 것. 캐러셀이 맞고 2번째 이후 접근이 안 되면 "미확보"라고 `source.md` 주석에 솔직히 기록하되, 최소 1번째 이미지는 반드시 확인한다.
+4. 텍스트만으로 "콘텐츠 없음"·"링크 없음"이라 판단하지 않는다 — 브라우저 확인 전까지는 판단을 보류한다.
+5. 브라우저 도구가 둘 다 없으면 `source.md` 주석에 "브라우저 미확인 — self-thread·답글·이미지 누락 가능"을 남긴다.
 
 ## Threads self-thread (`N/M` 배지)
 
@@ -61,22 +85,15 @@ curl -s "https://www.threads.com/api/v1/media/{media_pk}/info/" \
 
 **수집 절차 (self-thread)**:
 
-1. permalink(`/@{user}/post/{shortcode}`)로 **직접 navigate하면 피드로 리다이렉트된다.** 리다이렉트된 피드에서 해당 게시물의 링크를 클릭해야 permalink 뷰로 들어간다:
-   ```js
-   document.querySelector('a[href*="/post/{shortcode}"]').click()
-   ```
-2. permalink 뷰에서는 **2~N번 게시물이 답글(reply) 영역에 전부 렌더된다.** `get_page_text` 한 번이면 본문 전문을 얻는다. 프로필 `/media` 탭 무한스크롤로 찾아 헤맬 필요가 없다.
-3. 작성자가 본문에 붙인 접두사(`1/`, `2/` …)와 UI 배지 번호는 **하나씩 어긋날 수 있다.** 둘 다 기록할 것.
-4. 인용(quote) 카드가 섞여 있으면 self-thread 구성원과 구분해 적는다.
+1. aside로 permalink를 직접 연다. permalink 뷰에서는 **2~N번 게시물이 답글(reply) 영역에 전부 렌더되므로** `innerText` 한 번이면 본문 전문을 얻는다. 프로필 `/media` 탭 무한스크롤로 찾아 헤맬 필요가 없다.
+2. 작성자가 본문에 붙인 접두사(`1/`, `2/` …)와 UI 배지 번호는 **하나씩 어긋날 수 있다.** 둘 다 기록할 것.
+3. 인용(quote) 카드가 섞여 있으면 self-thread 구성원과 구분해 적는다.
 
-**이미지 원본 받기**:
+**Chrome 폴백일 때만** (aside 없음):
 
-`javascript_tool`로 `img.src`를 읽으면 `[BLOCKED: Cookie/query string data]`로 막힌다 (Meta CDN 서명 토큰 보호 — 우회하지 말 것). 대신 `read_network_requests`를 쓴다:
-
-1. 페이지 로드 **전에** `read_network_requests`를 한 번 호출해 추적을 시작시킨다 (호출 시점부터 기록된다)
-2. 페이지를 열고 끝까지 스크롤해 이미지를 전부 로드시킨다
-3. `read_network_requests(urlPattern: ".jpg")` → 서명된 CDN 원본 URL이 그대로 나온다
-4. `curl -sL -A "<브라우저 UA>"`로 받는다. 스크린샷보다 해상도가 높다 (실측 1844x1022 vs 뷰포트 캡처 1093x1092)
+- permalink로 직접 navigate하면 피드로 리다이렉트된다 → 피드에서 `document.querySelector('a[href*="/post/{shortcode}"]').click()`
+- 본문은 `get_page_text`
+- `javascript_tool`로 `img.src`를 읽으면 `[BLOCKED: Cookie/query string data]`로 막힌다 (우회하지 말 것). 페이지 로드 **전에** `read_network_requests`를 한 번 호출해 추적을 시작시키고, 스크롤로 이미지를 다 로드한 뒤 `read_network_requests(urlPattern: ".jpg")` → 서명된 CDN URL을 `curl -sL -A "<브라우저 UA>"`로 받는다. 스크린샷보다 해상도가 높다 (실측 1844x1022 vs 뷰포트 캡처 1093x1092)
 
 **어느 게시물의 이미지인지 매핑**: URL의 `ig_cache_key` 파라미터가 media pk의 base64다.
 
@@ -87,7 +104,7 @@ python3 -c "import base64,sys; print(base64.b64decode(sys.argv[1]+'==').decode()
 
 pk는 시간순(snowflake)이라 **정렬하면 게시물 순서와 일치한다.** `video_first_frame_thumbnail` 태그가 붙은 건 영상 게시물의 썸네일이다 (영상 자체는 별도).
 
-> 실측: 2026-09-17 `@choi.openai/post/DdV8yzpD-BQ` (self_thread_length=11). 캐러셀로 착각해 스와이프·방향키·`/embed`·`img_index`·프로필 미디어 탭 등 12가지를 시도해 전부 실패했고, 답글 영역을 여는 것으로 한 번에 해결됐다.
+> 실측: 2026-09-17 `@choi.openai/post/DdV8yzpD-BQ` (self_thread_length=11). 캐러셀로 착각해 스와이프·방향키·`/embed`·`img_index`·프로필 미디어 탭 등 12가지를 시도해 전부 실패했고, 답글 영역을 여는 것으로 한 번에 해결됐다 (당시 Chrome 자동화).
 
 ## YouTube
 
@@ -128,7 +145,7 @@ WebFetch(url="{url}", prompt="Extract the post body text and author name. No UI 
 {본문}
 ```
 
-첨부 이미지가 있으면 위 "첨부 이미지 확인" 섹션대로 반드시 확인한다. **Threads에서 `N/M` 배지를 봤다면 "Threads self-thread" 섹션을 먼저 읽을 것** — 캐러셀이 아니라 독립 게시물 N개인 경우가 흔하다 — 특히 Threads/Facebook은 수익 인증 스크린샷류가 본문 텍스트 없이 이미지로만 첨부되는 경우가 흔하다.
+WebFetch 결과는 첫 게시물뿐이다 — 위 "SNS 게시물은 항상 브라우저로 한 번 연다" 섹션대로 aside로 반드시 확인한다. **Threads에서 `N/M` 배지를 봤다면 "Threads self-thread" 섹션을 먼저 읽을 것** — 캐러셀이 아니라 독립 게시물 N개인 경우가 흔하다 — 특히 Threads/Facebook은 수익 인증 스크린샷류가 본문 텍스트 없이 이미지로만 첨부되는 경우가 흔하다.
 
 ## 이미지
 
