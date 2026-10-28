@@ -3,6 +3,8 @@ set -uo pipefail
 source "$(dirname "$0")/../fixtures/eli5/lib.sh"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
+# 개인 전역 git ignore(~/.config/git/ignore 등)가 .ignore 를 이미 숨기면 exclude 기대값이 달라진다 — 격리
+export GIT_CONFIG_GLOBAL=/dev/null XDG_CONFIG_HOME="$T/xdg"
 P="$ELI5_BIN/graft_prep.py"
 
 echo "🔧 graft_prep — 인덱스 없음"
