@@ -23,6 +23,8 @@ description: Use when the user wants to add an external source (URL, GitHub repo
    ```
 
 2. 경로 존재 여부 확인 + Vault `CLAUDE.md` 에 "Three-Layer" 또는 "raw/" 언급이 있는지 검증. 실패 시 에러.
+3. **실제 경로로 풀어 `VAULT` 에 담는다**: `VAULT="$(cd "$OBSIDIAN_VAULT_PATH" && pwd -P)"`. 이후 모든 `raw/…` 경로는 `"$VAULT/raw/…"` 로 쓴다.
+   `OBSIDIAN_VAULT_PATH` 가 심볼릭 링크(예: macOS `~/Library/CloudStorage/…` → 동기화 폴더)면 `notebooklm source add` 가 "Path is a symlink" 로 업로드를 거부한다. 상대 경로 `raw/…` 도 작업 폴더가 vault 가 아니면 틀린다 (2026-12-09 실측: enrich 3건 전부 실패).
 
 ## 인자
 

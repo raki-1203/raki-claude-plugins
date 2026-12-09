@@ -88,9 +88,11 @@ add_source() {  # 인자: source add 에 넘길 대상 (파일 경로 또는 URL
   SRC_IDS+=("$sid")
 }
 
+# VAULT = SKILL.md "Vault 경로 탐지" 3단계의 실제 경로(pwd -P). $OBSIDIAN_VAULT_PATH 를 그대로 넘기면
+# 그 경로가 심볼릭 링크일 때 source add 가 "Path is a symlink" 로 거부한다 (2026-12-09 실측)
 case "$TYPE" in
   repo)
-    SRC="raw/repos/{slug}/repomix.txt"
+    SRC="$VAULT/raw/repos/{slug}/repomix.txt"
     SIZE=$(stat -f%z "$SRC" 2>/dev/null || stat -c%s "$SRC")
     if [ "$SIZE" -gt 1900000 ]; then
       # macOS /tmp·/var 는 심볼릭 링크 → notebooklm source add 가 "Path is a symlink" 로 거부한다.
@@ -107,12 +109,12 @@ case "$TYPE" in
       add_source "$SRC"
     fi
     ;;
-  paper)  add_source "raw/papers/{slug}/source.pdf" ;;
+  paper)  add_source "$VAULT/raw/papers/{slug}/source.pdf" ;;
   article)
     if [ -n "$URL" ]; then
       add_source "$URL"
     else
-      add_source "raw/articles/{slug}/source.md"
+      add_source "$VAULT/raw/articles/{slug}/source.md"
     fi
     ;;
 esac
@@ -137,7 +139,7 @@ if [ -n "${DOMAIN_HINT:-}" ]; then
 fi
 
 notebooklm generate report --format briefing-doc --wait -n "$NB_ID" "${APPEND_ARGS[@]}"
-notebooklm download report --latest -n "$NB_ID" "raw/{type}/{slug}/notebooklm/briefing.md" --force
+notebooklm download report --latest -n "$NB_ID" "$VAULT/raw/{type}/{slug}/notebooklm/briefing.md" --force
 
 # 4. 노트북 삭제 (ID 추적 안 함)
 notebooklm delete -n "$NB_ID" -y
