@@ -81,6 +81,19 @@ comment: "{사용자가 제공했으면 기록. 없으면 생략}"
    - 해당 페이지 본문에 "관련 소스" 섹션이 있으면 한 줄 append, 없으면 섹션 생성
 4. 매칭되는 프로젝트 있으면 `wiki/projects/{name}.md`의 섹션(Decisions/Patterns/Gotchas 중 적합한 곳)에 한 줄 추가
 5. 새 개념이 등장했는데 `wiki/concepts/*`에 없으면 사용자 승인 후 신규 페이지 생성
+6. **새 소스가 기존 페이지의 주장을 뒤집으면 옛 주장을 지우지 않는다.** 고쳐 쓰는 대신 바뀐 사실로 남긴다:
+
+   ```markdown
+   ~2026-09-19 까지 위키는 "invite-only 라 API 키를 못 만든다"고 기록했다 ([[sources/old-slug]]).
+   → [[sources/new-slug]] 이후: Vercel AI Gateway 경유로 호출 가능.
+   ```
+
+   - **판단 근거였던 주장이면 특히 남긴다.** 옛 주장을 근거로 보류·채택한 결정이 있으면 그 결정도 다시 볼 대상이라고 한 줄 적는다
+   - **어느 쪽이 맞는지 판정할 수 없으면 고르지 않는다.** `CONFLICT: A ([[sources/a]]) / B ([[sources/b]])` 로 양쪽을 모두 적고, 출력에서 사용자에게 알린다
+   - 옛 주장을 담은 소스 페이지(`wiki/sources/old-slug.md`)는 고치지 않는다 — 그 시점에 그 소스가 한 말이라 사실로서 여전히 맞다. 갱신 대상은 개념·프로젝트 페이지다
+   - `log.md` 항목에 무엇이 뒤집혔는지 적는다
+
+   > 근거: 2026-09-19 `concepts/jev.md` 의 invite-only 반증은 손으로 이렇게 남겨 이후 판단을 되짚을 수 있었다. 규칙이 없으면 같은 상황에서 옛 줄을 조용히 덮어쓰고, 무엇이 바뀌었는지·왜 이전 결정이 그랬는지가 사라진다. Anthropic Knowledge Wiki 스키마의 `valid_from/valid_to`·`CONFLICT` 규칙([[sources/kyopark2014-knowledge-wiki]])에서 사실 줄 단위 출처는 빼고 이 부분만 가져왔다.
 
 ## Phase 3: index.md · log.md 갱신
 
@@ -99,6 +112,8 @@ comment: "{사용자가 제공했으면 기록. 없으면 생략}"
   - sources/{slug2}.md (신규)
   - concepts/{name}.md (업데이트)
   - projects/{name}.md (업데이트)
+  ⚠ 뒤집힌 주장 N건 — concepts/{name}.md: "{옛 주장}" → "{새 사실}"   (Phase 2-6, 없으면 생략)
+  ⚠ CONFLICT N건 — {페이지}: 판정 불가, 사용자 확인 필요
 ```
 
 ## 에러 처리
